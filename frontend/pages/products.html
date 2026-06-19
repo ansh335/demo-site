@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Products · INVNT</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<div id="sidebar-root"></div>
+
+<div class="main">
+  <div class="topbar">
+    <span class="topbar-title">All Products</span>
+    <div class="topbar-actions">
+      <a href="/add-product" class="btn btn-primary">
+        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Add Product
+      </a>
+    </div>
+  </div>
+
+  <div class="page-content">
+
+    <!-- Filters -->
+    <div class="filter-bar">
+      <div class="search-wrap">
+        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+        <input type="text" id="search" placeholder="Search products..." />
+      </div>
+      <select id="cat-filter" style="width:160px">
+        <option value="">All Categories</option>
+      </select>
+      <select id="sort-select" style="width:160px">
+        <option value="createdAt-desc">Newest First</option>
+        <option value="createdAt-asc">Oldest First</option>
+        <option value="name-asc">Name A–Z</option>
+        <option value="name-desc">Name Z–A</option>
+        <option value="quantity-asc">Qty: Low → High</option>
+        <option value="quantity-desc">Qty: High → Low</option>
+        <option value="price-asc">Price: Low → High</option>
+        <option value="price-desc">Price: High → Low</option>
+      </select>
+      <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;color:var(--text-muted);cursor:pointer">
+        <input type="checkbox" id="low-stock-only" style="width:auto;accent-color:var(--warning)" />
+        Low Stock Only
+      </label>
+      <span id="total-count" class="text-muted text-sm" style="margin-left:auto"></span>
+    </div>
+
+    <!-- Table -->
+    <div class="table-wrap" id="products-table">
+      <div class="empty-state"><p>Loading...</p></div>
+    </div>
+
+    <!-- Pagination -->
+    <div class="flex items-center justify-between mt-4" id="pagination" style="display:none!important"></div>
+
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal-overlay" id="edit-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Edit Product</span>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="form-grid">
+      <input type="hidden" id="edit-id" />
+      <div class="field">
+        <label>Product Name *</label>
+        <input type="text" id="edit-name" required />
+      </div>
+      <div class="field">
+        <label>Category *</label>
+        <input type="text" id="edit-category" list="cat-datalist" />
+        <datalist id="cat-datalist"></datalist>
+      </div>
+      <div class="field">
+        <label>Quantity *</label>
+        <input type="number" id="edit-qty" min="0" />
+      </div>
+      <div class="field">
+        <label>Price (₹) *</label>
+        <input type="number" id="edit-price" min="0" step="0.01" />
+      </div>
+      <div class="field">
+        <label>SKU</label>
+        <input type="text" id="edit-sku" />
+      </div>
+      <div class="field">
+        <label>Supplier</label>
+        <input type="text" id="edit-supplier" />
+      </div>
+      <div class="field">
+        <label>Reorder Level</label>
+        <input type="number" id="edit-reorder" min="0" />
+      </div>
+      <div class="field span2">
+        <label>Description</label>
+        <textarea id="edit-desc"></textarea>
+      </div>
+    </div>
+    <div class="flex gap-2 mt-4" style="justify-content:flex-end">
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveEdit()">Save Changes</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+document.getElementById('sidebar-root').innerHTML = renderSidebar();
+setActiveNav();
+
+let page = 1;
+let editProductId = null;
+
+// Load categories for filter
+async function loadCategories() {
+  try {
+    const cats = await api.get('/categories');
+    const sel = document.getElementById('cat-filter');
+    const dl = document.getElementById('cat-datalist');
+    cats.forEach(c => {
+      sel.innerHTML += `<option value="${c._id}">${c._id}</option>`;
+      dl.innerHTML += `<option value="${c._id}">`;
+    });
+  } catch {}
+}
+
+async function loadProducts() {
+  const search = document.getElementById('search').value;
+  const category = document.getElementById('cat-filter').value;
+  const [sort, order] = document.getElementById('sort-select').value.split('-');
+  const lowStock = document.getElementById('low-stock-only').checked;
+
+  const params = new URLSearchParams({ page, limit: 15, sort, order });
+  if (search) params.set('search', search);
+  if (category) params.set('category', category);
+  if (lowStock) params.set('lowStock', 'true');
+
+  try {
+    const data = await api.get('/products?' + params);
+    document.getElementById('total-count').textContent = `${data.total} product${data.total !== 1 ? 's' : ''}`;
+    renderTable(data.products);
+    renderPagination(data.page, data.pages);
+  } catch (err) {
+    toast('Failed to load products', 'error');
+  }
+}
+
+function renderTable(products) {
+  const el = document.getElementById('products-table');
+  if (products.length === 0) {
+    el.innerHTML = `<div class="empty-state">
+      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M20 7H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2z"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg>
+      <p>No products found.</p></div>`;
+    return;
+  }
+  el.innerHTML = `
+    <table>
+      <thead><tr>
+        <th>Name</th><th>SKU</th><th>Category</th><th>Qty</th><th>Reorder</th><th>Price</th><th>Value</th><th>Status</th><th>Actions</th>
+      </tr></thead>
+      <tbody>
+        ${products.map(p => `
+          <tr>
+            <td>
+              <div style="font-weight:500">${p.name}</div>
+              ${p.supplier ? `<div style="font-size:0.68rem;color:var(--text-dim)">${p.supplier}</div>` : ''}
+            </td>
+            <td class="sku-text">${p.sku}</td>
+            <td><span class="badge badge-neutral">${p.category}</span></td>
+            <td class="${qtyClass(p.quantity, p.reorderLevel)}" style="font-weight:600">${p.quantity}</td>
+            <td class="text-muted">${p.reorderLevel}</td>
+            <td>${currency(p.price)}</td>
+            <td>${currency(p.price * p.quantity)}</td>
+            <td>${stockBadge(p.quantity, p.reorderLevel)}</td>
+            <td>
+              <div class="flex gap-2">
+                <button class="btn btn-outline btn-sm btn-icon" title="Edit" onclick="openEdit('${p._id}')">
+                  <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                </button>
+                <button class="btn btn-danger btn-sm btn-icon" title="Delete" onclick="deleteProduct('${p._id}', '${p.name.replace(/'/g,"\\'")}')">
+                  <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                </button>
+              </div>
+            </td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+function renderPagination(cur, total) {
+  const el = document.getElementById('pagination');
+  if (total <= 1) { el.style.display = 'none'; return; }
+  el.style.display = 'flex';
+  el.innerHTML = `
+    <button class="btn btn-outline btn-sm" onclick="changePage(${cur-1})" ${cur<=1?'disabled':''}>← Prev</button>
+    <span class="text-muted text-sm">Page ${cur} of ${total}</span>
+    <button class="btn btn-outline btn-sm" onclick="changePage(${cur+1})" ${cur>=total?'disabled':''}>Next →</button>`;
+}
+
+function changePage(p) { page = p; loadProducts(); }
+
+// Debounced search
+let searchTimer;
+document.getElementById('search').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { page = 1; loadProducts(); }, 350);
+});
+['cat-filter','sort-select'].forEach(id => document.getElementById(id).addEventListener('change', () => { page = 1; loadProducts(); }));
+document.getElementById('low-stock-only').addEventListener('change', () => { page = 1; loadProducts(); });
+
+// Edit
+async function openEdit(id) {
+  try {
+    const p = await api.get('/products/' + id);
+    editProductId = id;
+    document.getElementById('edit-id').value = id;
+    document.getElementById('edit-name').value = p.name;
+    document.getElementById('edit-category').value = p.category;
+    document.getElementById('edit-qty').value = p.quantity;
+    document.getElementById('edit-price').value = p.price;
+    document.getElementById('edit-sku').value = p.sku;
+    document.getElementById('edit-supplier').value = p.supplier || '';
+    document.getElementById('edit-reorder').value = p.reorderLevel;
+    document.getElementById('edit-desc').value = p.description || '';
+    document.getElementById('edit-modal').classList.add('open');
+  } catch (err) { toast('Could not load product', 'error'); }
+}
+
+function closeModal() { document.getElementById('edit-modal').classList.remove('open'); }
+
+async function saveEdit() {
+  const body = {
+    name: document.getElementById('edit-name').value,
+    category: document.getElementById('edit-category').value,
+    quantity: +document.getElementById('edit-qty').value,
+    price: +document.getElementById('edit-price').value,
+    sku: document.getElementById('edit-sku').value,
+    supplier: document.getElementById('edit-supplier').value,
+    reorderLevel: +document.getElementById('edit-reorder').value,
+    description: document.getElementById('edit-desc').value
+  };
+  try {
+    await api.put('/products/' + editProductId, body);
+    toast('Product updated successfully');
+    closeModal();
+    loadProducts();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function deleteProduct(id, name) {
+  if (!confirm(`Delete "${name}"? This cannot be undone.`)) return;
+  try {
+    await api.delete('/products/' + id);
+    toast('Product deleted');
+    loadProducts();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+loadCategories();
+loadProducts();
+</script>
+</body>
+</html>

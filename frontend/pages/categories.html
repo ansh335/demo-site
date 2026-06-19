@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Categories · INVNT</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<div id="sidebar-root"></div>
+
+<div class="main">
+  <div class="topbar">
+    <span class="topbar-title">Categories</span>
+  </div>
+
+  <div class="page-content">
+
+    <div class="stats-grid" id="cats-grid">
+      <div class="empty-state"><p>Loading...</p></div>
+    </div>
+
+    <!-- Products by category -->
+    <div class="card">
+      <div class="flex items-center justify-between mb-4">
+        <div class="card-title" style="margin-bottom:0">Products by Category</div>
+        <select id="cat-pick" style="width:200px">
+          <option value="">Select a category...</option>
+        </select>
+      </div>
+      <div id="cat-products">
+        <div class="empty-state"><p>Select a category to see products</p></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+document.getElementById('sidebar-root').innerHTML = renderSidebar();
+setActiveNav();
+
+const colors = ['yellow','green','blue','red'];
+
+async function loadCategories() {
+  try {
+    const cats = await api.get('/categories');
+    const grid = document.getElementById('cats-grid');
+    const sel = document.getElementById('cat-pick');
+
+    if (cats.length === 0) {
+      grid.innerHTML = '<div class="empty-state"><p>No categories yet. <a href="/add-product" style="color:var(--accent)">Add a product →</a></p></div>';
+      return;
+    }
+
+    grid.innerHTML = cats.map((c, i) => `
+      <div class="stat-card ${colors[i % colors.length]}" style="cursor:pointer" onclick="filterCat('${c._id}')">
+        <div class="stat-label">${c._id}</div>
+        <div class="stat-value">${c.count}</div>
+        <div class="stat-sub">${currency(c.totalValue)} total value</div>
+      </div>`).join('');
+
+    cats.forEach(c => {
+      sel.innerHTML += `<option value="${c._id}">${c._id} (${c.count})</option>`;
+    });
+  } catch (err) {
+    toast('Failed to load categories', 'error');
+  }
+}
+
+function filterCat(cat) {
+  document.getElementById('cat-pick').value = cat;
+  loadCatProducts(cat);
+}
+
+document.getElementById('cat-pick').addEventListener('change', (e) => {
+  if (e.target.value) loadCatProducts(e.target.value);
+  else document.getElementById('cat-products').innerHTML = '<div class="empty-state"><p>Select a category to see products</p></div>';
+});
+
+async function loadCatProducts(category) {
+  const el = document.getElementById('cat-products');
+  el.innerHTML = '<div class="empty-state"><p>Loading...</p></div>';
+  try {
+    const data = await api.get('/products?category=' + encodeURIComponent(category) + '&limit=50');
+    if (data.products.length === 0) {
+      el.innerHTML = '<div class="empty-state"><p>No products in this category</p></div>';
+      return;
+    }
+    el.innerHTML = `
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>SKU</th><th>Qty</th><th>Price</th><th>Value</th><th>Status</th><th>Edit</th></tr></thead>
+          <tbody>
+            ${data.products.map(p => `
+              <tr>
+                <td><strong>${p.name}</strong></td>
+                <td class="sku-text">${p.sku}</td>
+                <td class="${qtyClass(p.quantity, p.reorderLevel)}" style="font-weight:600">${p.quantity}</td>
+                <td>${currency(p.price)}</td>
+                <td>${currency(p.price * p.quantity)}</td>
+                <td>${stockBadge(p.quantity, p.reorderLevel)}</td>
+                <td><a href="/products" class="btn btn-outline btn-sm btn-icon" title="Go to products">→</a></td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  } catch (err) {
+    toast('Failed to load products', 'error');
+  }
+}
+
+loadCategories();
+</script>
+</body>
+</html>

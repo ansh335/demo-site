@@ -1,0 +1,30 @@
+# Node
+node_modules/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Env vars
+.env
+.env.*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Build / coverage
+coverage/
+
+# MongoDB / local data (if any)
+*.db
+*.local
+
+# Misc
+*.log
+

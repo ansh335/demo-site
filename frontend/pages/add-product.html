@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Add Product · INVNT</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<div id="sidebar-root"></div>
+
+<div class="main">
+  <div class="topbar">
+    <span class="topbar-title">Add Product</span>
+    <div class="topbar-actions">
+      <a href="/products" class="btn btn-outline">← Back to Products</a>
+    </div>
+  </div>
+
+  <div class="page-content" style="max-width: 740px">
+
+    <div class="card">
+      <div class="card-title">Product Details</div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>Product Name *</label>
+          <input type="text" id="name" placeholder="e.g. Wireless Mouse" required />
+        </div>
+        <div class="field">
+          <label>Category *</label>
+          <input type="text" id="category" list="cat-list" placeholder="e.g. Electronics" required />
+          <datalist id="cat-list"></datalist>
+        </div>
+        <div class="field">
+          <label>Price (₹) *</label>
+          <input type="number" id="price" placeholder="0.00" min="0" step="0.01" required />
+        </div>
+        <div class="field">
+          <label>Quantity *</label>
+          <input type="number" id="quantity" placeholder="0" min="0" required />
+        </div>
+        <div class="field">
+          <label>SKU <span class="text-muted">(auto-generated if blank)</span></label>
+          <input type="text" id="sku" placeholder="SKU-XXXXXXXX" />
+        </div>
+        <div class="field">
+          <label>Supplier</label>
+          <input type="text" id="supplier" placeholder="Supplier name" />
+        </div>
+        <div class="field">
+          <label>Reorder Level <span class="text-muted">(default 10)</span></label>
+          <input type="number" id="reorderLevel" placeholder="10" min="0" value="10" />
+        </div>
+        <div class="field span2">
+          <label>Description</label>
+          <textarea id="description" placeholder="Optional product description..."></textarea>
+        </div>
+      </div>
+
+      <div class="flex gap-2 mt-4" style="justify-content:flex-end">
+        <button class="btn btn-outline" onclick="resetForm()">Clear</button>
+        <button class="btn btn-primary" onclick="addProduct()" id="submit-btn">
+          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Add Product
+        </button>
+      </div>
+    </div>
+
+    <!-- Preview card -->
+    <div class="card mt-4" id="preview-card" style="display:none">
+      <div class="card-title">Preview</div>
+      <div style="display:flex;flex-direction:column;gap:10px" id="preview-body"></div>
+    </div>
+
+  </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+document.getElementById('sidebar-root').innerHTML = renderSidebar();
+setActiveNav();
+
+// Load existing categories into datalist
+async function loadCats() {
+  try {
+    const cats = await api.get('/categories');
+    const dl = document.getElementById('cat-list');
+    cats.forEach(c => { dl.innerHTML += `<option value="${c._id}">`; });
+  } catch {}
+}
+loadCats();
+
+// Live preview
+['name','category','price','quantity'].forEach(id => {
+  document.getElementById(id).addEventListener('input', updatePreview);
+});
+
+function updatePreview() {
+  const name = document.getElementById('name').value;
+  const cat = document.getElementById('category').value;
+  const price = document.getElementById('price').value;
+  const qty = document.getElementById('quantity').value;
+  const card = document.getElementById('preview-card');
+  const body = document.getElementById('preview-body');
+  if (!name && !cat) { card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  body.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div>
+        <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:1.1rem">${name || '—'}</div>
+        <div>${cat ? `<span class="badge badge-neutral">${cat}</span>` : ''}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:1.2rem;font-weight:700;color:var(--accent)">${price ? currency(price) : '—'}</div>
+        <div class="${qtyClass(+qty)}">${qty !== '' ? qty + ' units' : '—'}</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:12px">
+      ${qty !== '' ? stockBadge(+qty, 10) : ''}
+    </div>`;
+}
+
+async function addProduct() {
+  const fields = ['name','category','price','quantity'];
+  for (const f of fields) {
+    if (!document.getElementById(f).value.trim()) {
+      toast(`${f.charAt(0).toUpperCase()+f.slice(1)} is required`, 'error');
+      document.getElementById(f).focus();
+      return;
+    }
+  }
+
+  const body = {
+    name: document.getElementById('name').value.trim(),
+    category: document.getElementById('category').value.trim(),
+    price: +document.getElementById('price').value,
+    quantity: +document.getElementById('quantity').value,
+    sku: document.getElementById('sku').value.trim() || undefined,
+    supplier: document.getElementById('supplier').value.trim(),
+    reorderLevel: +document.getElementById('reorderLevel').value || 10,
+    description: document.getElementById('description').value.trim()
+  };
+
+  const btn = document.getElementById('submit-btn');
+  btn.disabled = true;
+  btn.textContent = 'Adding...';
+
+  try {
+    await api.post('/products', body);
+    toast('Product added successfully!');
+    resetForm();
+    // Brief redirect option
+    setTimeout(() => {
+      if (confirm('Product added! Go to products list?')) window.location.href = '/products';
+    }, 400);
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `<svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" style="width:14px;height:14px"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Add Product`;
+  }
+}
+
+function resetForm() {
+  ['name','category','price','quantity','sku','supplier','description'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('reorderLevel').value = '10';
+  document.getElementById('preview-card').style.display = 'none';
+}
+</script>
+</body>
+</html>
